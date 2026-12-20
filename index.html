@@ -848,6 +848,92 @@
       .stat-icon { width: 40px; height: 40px; font-size: 20px; }
       .stat-value { font-size: 1.45rem; }
     }
+
+    /* ==================== FESTIVE CHRISTMAS & NEW YEAR THEME (ถึง 5 ม.ค. 2570) ==================== */
+    body.festive-xmas {
+      background: linear-gradient(160deg, #FEF2F2 0%, #F0FDF4 45%, #FFFBEB 100%) fixed;
+    }
+    body.festive-xmas .login-wrapper {
+      background: radial-gradient(circle at top left, rgba(220, 38, 38, 0.14), transparent 45%),
+                  radial-gradient(circle at bottom right, rgba(22, 163, 74, 0.14), transparent 45%),
+                  linear-gradient(160deg, #FEF2F2 0%, #F0FDF4 50%, #FFFBEB 100%);
+    }
+    body.festive-xmas .login-card {
+      border: 2px solid #FECACA;
+      box-shadow: 0 18px 40px rgba(153, 27, 27, 0.12);
+    }
+    body.festive-xmas .topbar {
+      background: linear-gradient(90deg, #B91C1C 0%, #15803D 52%, #B91C1C 100%);
+      border-bottom: 3px solid #FBBF24;
+    }
+    body.festive-xmas .topbar-title,
+    body.festive-xmas .topbar-sub,
+    body.festive-xmas .topbar-title span {
+      color: #FFFFFF !important;
+    }
+    body.festive-xmas .nav-btn {
+      color: rgba(255, 255, 255, 0.92);
+    }
+    body.festive-xmas .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #FFFFFF;
+    }
+    body.festive-xmas .nav-btn.active {
+      background: #FEF3C7;
+      color: #991B1B;
+    }
+    body.festive-xmas .user-chip {
+      background: rgba(255, 255, 255, 0.94);
+      color: #14532D;
+    }
+    body.festive-xmas .icon-btn {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: rgba(255, 255, 255, 0.7);
+    }
+    body.festive-xmas .student-hero {
+      background: linear-gradient(135deg, #FEF2F2 0%, #ECFDF5 55%, #FFFBEB 100%);
+      border: 2px solid #FDE68A;
+    }
+    .xmas-banner {
+      display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+      background: linear-gradient(90deg, #DC2626 0%, #16A34A 50%, #D97706 100%);
+      color: #FFFFFF; padding: 8px 14px; border-radius: 14px;
+      font-size: 0.86rem; font-weight: 700; text-align: center;
+      margin-bottom: 14px; box-shadow: 0 4px 12px rgba(185, 28, 28, 0.18);
+      border: 1px solid #FDE68A;
+    }
+    .xmas-lights {
+      display: flex; justify-content: space-around; align-items: center;
+      padding: 2px 0 8px; font-size: 0.78rem; letter-spacing: 6px; user-select: none;
+    }
+    #xmas-snow-layer {
+      position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden;
+    }
+    .xmas-flake {
+      position: fixed; top: -24px; color: #FFFFFF;
+      text-shadow: 0 0 6px rgba(148, 163, 184, 0.65), 0 0 2px rgba(59, 130, 246, 0.35);
+      user-select: none; pointer-events: none;
+      animation-name: xmasSnowFall;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    @keyframes xmasSnowFall {
+      0% { transform: translateY(-24px) translateX(0px) rotate(0deg); opacity: 0.95; }
+      50% { transform: translateY(50vh) translateX(18px) rotate(180deg); opacity: 0.85; }
+      100% { transform: translateY(105vh) translateX(-14px) rotate(360deg); opacity: 0.3; }
+    }
+    .xmas-snow-toggle {
+      position: fixed; left: 14px; bottom: 14px; z-index: 120;
+      border: 1px solid #FECACA; background: rgba(255, 255, 255, 0.94);
+      color: #991B1B; border-radius: 999px; padding: 6px 12px;
+      font-size: 0.78rem; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+      backdrop-filter: blur(4px);
+    }
+    .xmas-snow-toggle:hover { background: #FEF2F2; }
+    @media (prefers-reduced-motion: reduce) {
+      .xmas-flake { display: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -4095,6 +4181,82 @@
         ['students']
       );
     }
+
+    // ==================== ธีมคริสต์มาส & ปีใหม่ชั่วคราว (ถึง 5 ม.ค. 2570) ====================
+    const XMAS_END_DATE = new Date('2027-01-05T23:59:59+07:00');
+    const XMAS_SNOW_OFF_KEY = 'ct_xmas_snow_off_2027';
+
+    function initFestiveTheme() {
+      if (new Date() > XMAS_END_DATE) return; // ปิดธีมอัตโนมัติหลังวันที่ 5 ม.ค. 2570
+      document.body.classList.add('festive-xmas');
+
+      // เพิ่มแถบอวยพรหน้าเข้าสู่ระบบ
+      const loginCard = document.querySelector('#login-view .login-card');
+      if (loginCard && !document.getElementById('xmas-login-banner')) {
+        const b = document.createElement('div');
+        b.id = 'xmas-login-banner';
+        b.className = 'xmas-banner';
+        b.innerHTML = '<span>🎄</span><span>Merry Christmas & Happy New Year 2570</span><span>✨</span>';
+        loginCard.insertBefore(b, loginCard.firstChild);
+      }
+
+      // เพิ่มแถบอวยพรด้านบนในหน้าหลัก
+      const mainContainer = document.querySelector('#app-view .main-container');
+      if (mainContainer && !document.getElementById('xmas-app-banner')) {
+        const b = document.createElement('div');
+        b.id = 'xmas-app-banner';
+        b.className = 'xmas-banner';
+        b.innerHTML = '<span>🎅</span><span>สุขสันต์วันคริสต์มาส & สวัสดีปีใหม่ 2570 • ขอให้ ม.4/6 งานไม่ค้าง มีความสุขตลอดปี!</span><span>🎁✨</span>';
+        mainContainer.insertBefore(b, mainContainer.firstChild);
+      }
+
+      // สร้างเลเยอร์หิมะตกและปุ่มเปิด/ปิด
+      if (!document.getElementById('xmas-snow-layer')) {
+        const layer = document.createElement('div');
+        layer.id = 'xmas-snow-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        const symbols = ['❄', '❅', '❆', '•'];
+        const count = window.innerWidth < 600 ? 18 : 28;
+        for (let i = 0; i < count; i++) {
+          const fl = document.createElement('span');
+          fl.className = 'xmas-flake';
+          fl.textContent = symbols[i % symbols.length];
+          fl.style.left = `${(Math.random() * 100).toFixed(2)}%`;
+          fl.style.fontSize = `${(10 + Math.random() * 12).toFixed(1)}px`;
+          fl.style.opacity = `${(0.45 + Math.random() * 0.5).toFixed(2)}`;
+          fl.style.animationDuration = `${(7 + Math.random() * 8).toFixed(2)}s`;
+          fl.style.animationDelay = `${(-Math.random() * 14).toFixed(2)}s`;
+          layer.appendChild(fl);
+        }
+        document.body.appendChild(layer);
+      }
+
+      if (!document.getElementById('xmas-snow-toggle')) {
+        const btn = document.createElement('button');
+        btn.id = 'xmas-snow-toggle';
+        btn.type = 'button';
+        btn.className = 'xmas-snow-toggle';
+        btn.onclick = toggleXmasSnow;
+        document.body.appendChild(btn);
+      }
+      applyXmasSnowPref();
+    }
+
+    function applyXmasSnowPref() {
+      const off = localStorage.getItem(XMAS_SNOW_OFF_KEY) === '1';
+      const layer = document.getElementById('xmas-snow-layer');
+      const btn = document.getElementById('xmas-snow-toggle');
+      if (layer) layer.style.display = off ? 'none' : 'block';
+      if (btn) btn.textContent = off ? '❄️ เปิดหิมะ' : '❄️ ปิดหิมะ';
+    }
+
+    function toggleXmasSnow() {
+      const off = localStorage.getItem(XMAS_SNOW_OFF_KEY) === '1';
+      localStorage.setItem(XMAS_SNOW_OFF_KEY, off ? '0' : '1');
+      applyXmasSnowPref();
+    }
+
+    window.addEventListener('DOMContentLoaded', initFestiveTheme);
   </script>
 </body>
 </html>
