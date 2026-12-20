@@ -1443,6 +1443,7 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="copyMissingReportText('task')">📋 คัดลอก LINE (แยกตามงาน)</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="copyMissingReportText('student')">👤 คัดลอก LINE (รายบุคคล)</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="exportMissingReportCsv()">📥 ส่งออก CSV</button>
+                <label class="text-sm" style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="line-compact-mode" checked /> ✂️ แบบกระชับ</label>
               </div>
             </div>
             <div class="form-row-3" style="margin-bottom:12px;">
@@ -1654,6 +1655,21 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="acknowledgeTaskReminder()">👍 รับทราบ</button>
         <button type="button" class="btn btn-primary" onclick="acknowledgeTaskReminder(); navigateSection('student-home');">📋 ไปดูงานของฉัน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: แบ่งข้อความ LINE หลายส่วน -->
+  <div id="modal-line-chunks" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📨 ข้อความยาวเกิน LINE — แบ่งส่งทีละส่วน</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modal-line-chunks')">&times;</button>
+      </div>
+      <p class="text-muted text-sm mb-16">LINE ส่งได้ไม่เกิน 5,000 ตัวอักษรต่อข้อความ กดคัดลอกทีละส่วน แล้ววางส่งตามลำดับได้เลยครับ</p>
+      <div id="line-chunks-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-line-chunks')">ปิด</button>
       </div>
     </div>
   </div>
@@ -3898,10 +3914,30 @@
       }).join('') + `<div class="text-muted text-sm">สัญลักษณ์: 🔴 ป้ายแดง = ยังไม่ทำ • ⏳ = กำลังทำ • 🙋 = ขอความช่วยเหลือ</div>`;
     }
 
+    // ===== คัดลอกส่ง LINE: แบบกระชับ + แบ่งส่วนอัตโนมัติ (LINE จำกัด 5,000 ตัวอักษร/ข้อความ) =====
+    const LINE_CHUNK_LIMIT = 4500;
+    let lineChunks = [];
+
+    function shortText(s, n) {
+      s = String(s || '');
+      return s.length > n ? s.slice(0, n - 1) + '…' : s;
+    }
+
+    function shortDate(str) {
+      const d = parseDueDate(str);
+      if (!d) return '-';
+      return d.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' });
+    }
+
     function copyMissingReportText(mode = 'task') {
       const { rows } = getMissingReportData();
       if (rows.length === 0) return showToast('ไม่มีงานตามเงื่อนไขที่เลือก', 'info');
-      const lines = [`📢 รายชื่อนักเรียน ม.4/6 ที่ยังไม่ส่งงาน (ข้อมูล ณ ${formatThaiDateTime(new Date().toISOString())})`, ''];
+      const compact = document.getElementById('line-compact-mode')?.checked !== false;
+      const header = `📢 ม.4/6 ยังไม่ส่งงาน (${formatThaiDateTime(new Date().toISOString())})`;
+      const footer = '💛 งานไม่ค้าง เพื่อนไม่ทิ้งกัน';
+      const icon = (st) => st === 'in_progress' ? '⏳' : st === 'need_help' ? '🙋' : '';
+      const blocks = [];
+
       if (mode === 'student') {
         const map = {};
         rows.forEach(r => r.missing.forEach(m => {
@@ -3909,28 +3945,68 @@
           map[m.student_id].items.push({ ...r, status: m.status });
         }));
         const list = Object.values(map).sort((a, b) => String(a.stu.student_id).localeCompare(String(b.stu.student_id)));
-        if (list.length === 0) lines.push('🎉 ทุกคนส่งงานครบแล้ว!');
+        if (list.length === 0) blocks.push('🎉 ทุกคนส่งงานครบแล้ว!');
         list.forEach((x, idx) => {
-          lines.push(`👤 ${idx + 1}. ${x.stu.nickname} (${x.stu.student_id}) • ค้าง ${x.items.length} งาน`);
-          x.items.forEach(i => lines.push(`   - [${i.sub.subject_name}] ${i.task.title} • ⏰ ${formatThaiDateTime(i.task.due_date)}${i.overdue ? ' 🔴' : ''}${i.status === 'in_progress' ? ' ⏳' : i.status === 'need_help' ? ' 🙋' : ''}`));
-          lines.push('');
+          if (compact) {
+            // 1 บรรทัดต่อ 1 คน
+            const items = x.items.map(i => `${shortText(i.sub.subject_name, 14)}:${shortText(i.task.title, 22)}${i.overdue ? '🔴' : ''}${icon(i.status)}`).join(' | ');
+            blocks.push(`${idx + 1}.${x.stu.nickname}(${x.items.length}) ${items}`);
+          } else {
+            const ls = [`👤 ${idx + 1}. ${x.stu.nickname} (${x.stu.student_id}) • ค้าง ${x.items.length} งาน`];
+            x.items.forEach(i => ls.push(`   - [${i.sub.subject_name}] ${i.task.title} • ⏰ ${shortDate(i.task.due_date)}${i.overdue ? ' 🔴' : ''} ${icon(i.status)}`));
+            blocks.push(ls.join('\n'));
+          }
         });
-        lines.push('💛 งานไม่ค้าง เพื่อนไม่ทิ้งกัน');
-        navigator.clipboard.writeText(lines.join('\n'))
-          .then(() => showToast('📋 คัดลอกรายงานรายบุคคลแล้ว นำไปวางใน LINE ได้เลย!', 'success'))
+      } else {
+        rows.forEach(r => {
+          const head = `📘 ${r.sub.subject_name}${r.sub.teacher_name ? ' (' + r.sub.teacher_name + ')' : ''}\n📌 ${compact ? shortText(r.task.title, 40) : r.task.title} • ⏰ ${shortDate(r.task.due_date)}${r.overdue ? ' 🔴' : ''}`;
+          if (r.missing.length === 0) { blocks.push(`${head}\n🎉 ส่งครบแล้ว`); return; }
+          const names = compact
+            ? `❗ยังไม่ส่ง ${r.missing.length} คน: ` + r.missing.map(m => `${m.nickname}${icon(m.status)}`).join(', ')
+            : r.missing.map((m, i) => `   ${i + 1}. ${m.nickname} (${m.student_id}) ${icon(m.status)}`).join('\n');
+          blocks.push(`${head}\n${names}`);
+        });
+      }
+
+      // แบ่งเป็นหลายข้อความไม่ให้เกินขีดจำกัดของ LINE (ไม่ตัดกลางข้อมูลของคน/งานเดียวกัน)
+      const sep = compact && mode === 'student' ? '\n' : '\n\n';
+      const chunks = [];
+      let cur = [];
+      let curLen = 0;
+      blocks.forEach(b => {
+        if (cur.length && curLen + b.length + sep.length > LINE_CHUNK_LIMIT - 200) {
+          chunks.push(cur); cur = []; curLen = 0;
+        }
+        cur.push(b); curLen += b.length + sep.length;
+      });
+      if (cur.length) chunks.push(cur);
+
+      lineChunks = chunks.map((c, i) => {
+        const part = chunks.length > 1 ? ` [ส่วนที่ ${i + 1}/${chunks.length}]` : '';
+        return `${header}${part}\n\n${c.join(sep)}${i === chunks.length - 1 ? '\n\n' + footer : ''}`;
+      });
+
+      if (lineChunks.length === 1) {
+        navigator.clipboard.writeText(lineChunks[0])
+          .then(() => showToast(`📋 คัดลอกแล้ว (${lineChunks[0].length} ตัวอักษร) วางใน LINE ได้เลย!`, 'success'))
           .catch(() => showToast('คัดลอกไม่สำเร็จ', 'error'));
         return;
       }
-      rows.forEach(r => {
-        lines.push(`📘 ${r.sub.subject_name}${r.sub.teacher_name ? ' (' + r.sub.teacher_name + ')' : ''}`);
-        lines.push(`📌 ${r.task.title} • ⏰ ${formatThaiDateTime(r.task.due_date)}${r.overdue ? ' 🔴เลยกำหนด' : ''}`);
-        if (r.missing.length === 0) lines.push('   🎉 ส่งครบทุกคนแล้ว');
-        else r.missing.forEach((m, i) => lines.push(`   ${i + 1}. ${m.nickname} (${m.student_id})${m.status === 'in_progress' ? ' ⏳' : m.status === 'need_help' ? ' 🙋' : ''}`));
-        lines.push('');
-      });
-      lines.push('💛 งานไม่ค้าง เพื่อนไม่ทิ้งกัน');
-      navigator.clipboard.writeText(lines.join('\n'))
-        .then(() => showToast('📋 คัดลอกรายงานแล้ว นำไปวางใน LINE ได้เลย!', 'success'))
+      document.getElementById('line-chunks-list').innerHTML = lineChunks.map((txt, i) => `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid #E2E8F0; border-radius:12px; background:#F8FAFC;">
+          <div><strong>📨 ข้อความที่ ${i + 1}/${lineChunks.length}</strong><div class="text-muted text-sm">${txt.length} ตัวอักษร</div></div>
+          <button type="button" id="btn-line-chunk-${i}" class="btn btn-primary btn-sm" onclick="copyLineChunk(${i})">📋 คัดลอก</button>
+        </div>`).join('');
+      openModal('modal-line-chunks');
+    }
+
+    function copyLineChunk(i) {
+      navigator.clipboard.writeText(lineChunks[i] || '')
+        .then(() => {
+          const b = document.getElementById(`btn-line-chunk-${i}`);
+          if (b) { b.textContent = '✅ คัดลอกแล้ว'; b.className = 'btn btn-mint btn-sm'; }
+          showToast(`คัดลอกข้อความที่ ${i + 1} แล้ว ไปวางใน LINE แล้วกลับมาคัดลอกส่วนถัดไปได้เลย`, 'success');
+        })
         .catch(() => showToast('คัดลอกไม่สำเร็จ', 'error'));
     }
 
