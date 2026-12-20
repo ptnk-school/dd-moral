@@ -1440,7 +1440,8 @@
             <div class="card-header-flex">
               <h3 class="card-title">🚨 รายงานติดตาม: ใครยังไม่ส่งงานบ้าง (แยกรายวิชา)</h3>
               <div class="btn-row">
-                <button type="button" class="btn btn-outline btn-sm" onclick="copyMissingReportText()">📋 คัดลอกข้อความ (ส่ง LINE)</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyMissingReportText('task')">📋 คัดลอก LINE (แยกตามงาน)</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyMissingReportText('student')">👤 คัดลอก LINE (รายบุคคล)</button>
                 <button type="button" class="btn btn-primary btn-sm" onclick="exportMissingReportCsv()">📥 ส่งออก CSV</button>
               </div>
             </div>
@@ -1642,6 +1643,21 @@
     </div>
   </div>
 
+  <!-- Modal: เด้งเตือนงานใหม่ / งานที่ยังไม่ส่ง ทุกครั้งที่เข้าเว็บ -->
+  <div id="modal-task-reminder" class="modal-backdrop hidden">
+    <div class="modal-box" style="border:3px solid #F59E0B;">
+      <div class="modal-header">
+        <h3>🔔 แจ้งเตือนงานของฉัน</h3>
+        <button type="button" class="modal-close" onclick="acknowledgeTaskReminder()">&times;</button>
+      </div>
+      <div id="task-reminder-content" style="display:flex; flex-direction:column; gap:12px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="acknowledgeTaskReminder()">👍 รับทราบ</button>
+        <button type="button" class="btn btn-primary" onclick="acknowledgeTaskReminder(); navigateSection('student-home');">📋 ไปดูงานของฉัน</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: ดูรูปภาพแนบขนาดใหญ่ (Lightbox) -->
   <div id="modal-image-lightbox" class="modal-backdrop hidden" onclick="if (event.target === this) closeModal('modal-image-lightbox')">
     <div class="lightbox-box">
@@ -1778,6 +1794,8 @@
     let studentSubjectFilter = 'all';
     let helpCenterFilter = 'active';
     let pendingTaskPreview = null;
+    let studentGroupBySubject = localStorage.getItem('ct_group_by_subject') === '1';
+    let taskReminderShownThisLoad = false;
 
     function loadLocalDb() {
       try {
@@ -2302,6 +2320,10 @@
       navigateSection(targetSec);
       if (!isTeacher) {
         checkFriendHelpNotifications(false);
+        taskReminderShownThisLoad = false;
+        maybeShowTaskReminder();
+        // หากซิงค์จาก Cloud ไม่สำเร็จภายใน 6 วินาที ให้เตือนจากข้อมูลในเครื่องแทน
+        setTimeout(() => maybeShowTaskReminder(!taskReminderShownThisLoad), 6000);
       }
     }
 
@@ -2315,6 +2337,7 @@
       populateSubjectControls();
       updateHelpCenterBadge();
       navigateSection(currentSection);
+      maybeShowTaskReminder();
     }
 
     let pendingNotifiedResponseIds = [];
@@ -2389,7 +2412,8 @@
       // Render visual subject pills for Student view (with small teacher name)
       const pillsWrap = document.getElementById('student-subject-pills');
       if (pillsWrap) {
-        const allBtn = `<button type="button" class="subj-pill ${studentSubjectFilter === 'all' ? 'active' : ''}" onclick="setStudentSubjectFilter('all')">📚 ทุกวิชา</button>`;
+        const groupBtn = `<button type="button" class="subj-pill ${studentGroupBySubject ? 'active' : ''}" style="border-style:dashed;" onclick="toggleStudentGroupBySubject()">🗂️ ${studentGroupBySubject ? 'จัดกลุ่มตามวิชา: เปิด' : 'จัดกลุ่มตามวิชา'}</button>`;
+        const allBtn = groupBtn + `<button type="button" class="subj-pill ${studentSubjectFilter === 'all' ? 'active' : ''}" onclick="setStudentSubjectFilter('all')">📚 ทุกวิชา</button>`;
         const subBtns = activeSubs.map(s => `
           <button type="button" class="subj-pill ${String(studentSubjectFilter) === String(s.subject_id) ? 'active' : ''}" onclick="setStudentSubjectFilter('${escapeHtml(s.subject_id)}')">
             <span class="subj-dot" style="background:${escapeHtml(s.color_hex)}"></span>
@@ -2525,7 +2549,7 @@
         return;
       }
 
-      container.innerHTML = tasks.map(t => {
+      const renderCard = (t) => {
         let hist = [];
         try { hist = JSON.parse(t.due_date_history || '[]'); } catch {}
         const lastHist = hist.length > 0 ? hist[hist.length - 1] : null;
@@ -2589,7 +2613,103 @@
             </div>
           </article>
         `;
+      };
+
+      if (!studentGroupBySubject) {
+        container.innerHTML = tasks.map(renderCard).join('');
+        return;
+      }
+
+      // จัดกลุ่มงานตามรายวิชา
+      const groups = {};
+      const order = [];
+      tasks.forEach(t => {
+        const k = String(t.subject_id);
+        if (!groups[k]) { groups[k] = []; order.push(k); }
+        groups[k].push(t);
+      });
+      order.sort((a, b) => String(groups[a][0].sub.subject_name).localeCompare(String(groups[b][0].sub.subject_name), 'th'));
+      container.innerHTML = order.map(k => {
+        const list = groups[k];
+        const sub = list[0].sub;
+        const done = list.filter(t => t.my_status === 'submitted').length;
+        return `
+          <div style="grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:10px 14px; border-radius:14px; background:#F8FAFC; border-left:6px solid ${escapeHtml(sub.color_hex)}; margin-top:6px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="subject-tag" style="background:${escapeHtml(sub.color_hex)}">📘 ${escapeHtml(sub.subject_name)}</span>
+              <span class="sym-chip" style="background:#F0F9FF; color:#0369A1; font-weight:600;">👩‍🏫 ${escapeHtml(sub.teacher_name || 'ไม่ระบุครู')}</span>
+            </div>
+            <span class="sym-chip ${done === list.length ? 'done' : 'warn'}">📋 ${list.length} งาน • ✅ ส่งแล้ว ${done} • ❗ค้าง ${list.length - done}</span>
+          </div>
+          ${list.map(renderCard).join('')}
+        `;
       }).join('');
+    }
+
+    function toggleStudentGroupBySubject() {
+      studentGroupBySubject = !studentGroupBySubject;
+      localStorage.setItem('ct_group_by_subject', studentGroupBySubject ? '1' : '0');
+      populateSubjectControls();
+      renderStudentTasks();
+    }
+
+    // ==================== เด้งเตือนงานใหม่ / งานค้าง ====================
+    function getMyActiveTasksForReminder() {
+      const subMap = {};
+      (db.subjects || []).forEach(s => { if (String(s.is_active) === '1') subMap[String(s.subject_id)] = s; });
+      return (db.tasks || [])
+        .filter(t => t.status !== 'cancelled' && subMap[String(t.subject_id)])
+        .map(t => {
+          const rec = (db.studentTasks || []).find(st => String(st.student_id) === String(currentUser.student_id) && String(st.task_id) === String(t.task_id));
+          return { ...t, sub: subMap[String(t.subject_id)], my_status: rec ? rec.status : 'pending' };
+        })
+        .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+    }
+
+    function maybeShowTaskReminder(force = false) {
+      if (!currentUser || currentUser.role !== 'student') return;
+      if (taskReminderShownThisLoad && !force) return;
+      if (!hasSyncedFromCloud && !force) return;
+      taskReminderShownThisLoad = true;
+
+      const seenKey = `ct_seen_tasks_${currentUser.student_id}`;
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch {}
+      const tasks = getMyActiveTasksForReminder();
+      const newTasks = tasks.filter(t => !seen.includes(String(t.task_id)));
+      const pending = tasks.filter(t => t.my_status !== 'submitted');
+      if (newTasks.length === 0 && pending.length === 0) return;
+
+      const now = new Date();
+      const item = (t, isNew) => {
+        const due = parseDueDate(t.due_date);
+        const overdue = due && due < now && t.my_status !== 'submitted';
+        return `<div style="padding:8px 10px; border-radius:10px; border:1px solid ${overdue ? '#FCA5A5' : '#E2E8F0'}; background:${overdue ? '#FEF2F2' : '#FFFFFF'};">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span class="subject-tag" style="background:${escapeHtml(t.sub.color_hex)}; font-size:0.7rem;">${escapeHtml(t.sub.subject_name)}</span>
+            ${isNew ? '<span class="badge-pill badge-mint">🆕 ใหม่</span>' : ''}
+            ${overdue ? '<span class="badge-pill" style="background:#FEE2E2; color:#991B1B;">🔴 เลยกำหนด</span>' : ''}
+          </div>
+          <div style="font-weight:700; margin-top:4px;">📌 ${escapeHtml(t.title)}</div>
+          <div class="text-muted text-sm">⏰ ${escapeHtml(formatThaiDateTime(t.due_date))}${t.sub.teacher_name ? ' • 👩‍🏫 ' + escapeHtml(t.sub.teacher_name) : ''}</div>
+        </div>`;
+      };
+
+      const pendingNotNew = pending.filter(t => !newTasks.some(n => String(n.task_id) === String(t.task_id)));
+      document.getElementById('task-reminder-content').innerHTML = `
+        ${newTasks.length ? `<div><div style="font-weight:700; color:#047857; margin-bottom:6px;">🆕 มีงานใหม่ ${newTasks.length} งาน</div><div style="display:flex; flex-direction:column; gap:6px;">${newTasks.map(t => item(t, true)).join('')}</div></div>` : ''}
+        ${pendingNotNew.length ? `<div><div style="font-weight:700; color:#B45309; margin-bottom:6px;">⏳ งานที่ยังไม่ได้ส่ง ${pendingNotNew.length} งาน</div><div style="display:flex; flex-direction:column; gap:6px; max-height:300px; overflow-y:auto;">${pendingNotNew.map(t => item(t, false)).join('')}</div></div>` : ''}
+        <div class="text-muted text-sm">💡 ส่งงานแล้วอย่าลืมกดปุ่ม ✅ ส่งแล้ว ในหน้า 📋 งานของฉัน นะ</div>
+      `;
+      openModal('modal-task-reminder');
+    }
+
+    function acknowledgeTaskReminder() {
+      if (currentUser && currentUser.role === 'student') {
+        const ids = getMyActiveTasksForReminder().map(t => String(t.task_id));
+        localStorage.setItem(`ct_seen_tasks_${currentUser.student_id}`, JSON.stringify(ids));
+      }
+      closeModal('modal-task-reminder');
     }
 
     function updateMyTaskStatus(taskId, newStatus, skipSync = false) {
@@ -3778,10 +3898,29 @@
       }).join('') + `<div class="text-muted text-sm">สัญลักษณ์: 🔴 ป้ายแดง = ยังไม่ทำ • ⏳ = กำลังทำ • 🙋 = ขอความช่วยเหลือ</div>`;
     }
 
-    function copyMissingReportText() {
+    function copyMissingReportText(mode = 'task') {
       const { rows } = getMissingReportData();
       if (rows.length === 0) return showToast('ไม่มีงานตามเงื่อนไขที่เลือก', 'info');
       const lines = [`📢 รายชื่อนักเรียน ม.4/6 ที่ยังไม่ส่งงาน (ข้อมูล ณ ${formatThaiDateTime(new Date().toISOString())})`, ''];
+      if (mode === 'student') {
+        const map = {};
+        rows.forEach(r => r.missing.forEach(m => {
+          if (!map[m.student_id]) map[m.student_id] = { stu: m, items: [] };
+          map[m.student_id].items.push({ ...r, status: m.status });
+        }));
+        const list = Object.values(map).sort((a, b) => String(a.stu.student_id).localeCompare(String(b.stu.student_id)));
+        if (list.length === 0) lines.push('🎉 ทุกคนส่งงานครบแล้ว!');
+        list.forEach((x, idx) => {
+          lines.push(`👤 ${idx + 1}. ${x.stu.nickname} (${x.stu.student_id}) • ค้าง ${x.items.length} งาน`);
+          x.items.forEach(i => lines.push(`   - [${i.sub.subject_name}] ${i.task.title} • ⏰ ${formatThaiDateTime(i.task.due_date)}${i.overdue ? ' 🔴' : ''}${i.status === 'in_progress' ? ' ⏳' : i.status === 'need_help' ? ' 🙋' : ''}`));
+          lines.push('');
+        });
+        lines.push('💛 งานไม่ค้าง เพื่อนไม่ทิ้งกัน');
+        navigator.clipboard.writeText(lines.join('\n'))
+          .then(() => showToast('📋 คัดลอกรายงานรายบุคคลแล้ว นำไปวางใน LINE ได้เลย!', 'success'))
+          .catch(() => showToast('คัดลอกไม่สำเร็จ', 'error'));
+        return;
+      }
       rows.forEach(r => {
         lines.push(`📘 ${r.sub.subject_name}${r.sub.teacher_name ? ' (' + r.sub.teacher_name + ')' : ''}`);
         lines.push(`📌 ${r.task.title} • ⏰ ${formatThaiDateTime(r.task.due_date)}${r.overdue ? ' 🔴เลยกำหนด' : ''}`);
